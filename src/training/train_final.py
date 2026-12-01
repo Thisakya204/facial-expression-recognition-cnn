@@ -35,7 +35,7 @@ from src.models.regularized_cnn import FullRegularizedCNN
 
 
 # Set optimal CPU thread count
-num_cores = min(4, os.cpu_count() or 4)
+num_cores = min(8, os.cpu_count() or 4)
 torch.set_num_threads(num_cores)
 
 
@@ -163,6 +163,16 @@ def train_final_model(
         "val_loss": [], "val_acc": [],
         "lr": [], "duration": []
     }
+    eval_json = RESULTS_DIR / "final_model_evaluation.json"
+    if not fresh_start and eval_json.exists():
+        try:
+            with open(eval_json, "r", encoding="utf-8") as f:
+                saved_eval = json.load(f)
+                if "history" in saved_eval:
+                    history = saved_eval["history"]
+                    print(f"Loaded existing training history with {len(history['train_loss'])} epochs.")
+        except Exception:
+            pass
 
     train_start = time.time()
     for epoch in range(start_epoch, epochs + 1):
