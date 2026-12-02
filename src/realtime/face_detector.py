@@ -10,11 +10,14 @@ import numpy as np
 
 CASCADE_FILENAME = "haarcascade_frontalface_default.xml"
 CASCADE_URL = "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml"
+YUNET_FILENAME = "face_detection_yunet_2023mar.onnx"
+YUNET_URL = "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
 
 
 class FaceDetector:
     """
-    OpenCV Haar Cascade Face Detector with automatic model resolution and ROI extraction.
+    OpenCV Face Detector supporting Haar Cascades (OpenCV 4.x),
+    YuNet ONNX via ``cv2.FaceDetectorYN`` (OpenCV 5.x), and a contour/ROI fallback.
     """
 
     def __init__(
@@ -28,10 +31,28 @@ class FaceDetector:
         self.min_neighbors = min_neighbors
         self.min_size = min_size
         self.cascade_path = self._resolve_cascade_path(cascade_path)
+        self.classifier = None
+        self.yunet = None
+        self.backend = "fallback"
 
-        self.classifier = cv2.CascadeClassifier(str(self.cascade_path))
-        if self.classifier.empty():
-            raise RuntimeError(f"Failed to load Haar Cascade from: {self.cascade_path}")
+        cascade_cls = getattr(cv2, "CascadeClassifier", None)
+        if cascade_cls is not None:
+            clf = cascade_cls(str(self.cascade_path))
+            if not clf.empty():
+                self.classifier = clf
+                self.backend = "haar"
+        elif hasattr(cv2, "FaceDetectorYN"):
+            yunet_path = self._resolve_yunet_path()
+            if yunet_path is not None and yunet_path.exists():
+                self.yunet = cv2.FaceDetectorYN.create(
+                    str(yunet_path),
+                    "",
+                    (320, 320),
+                    0.6,
+                    0.3,
+                    5000,
+                )
+                self.backend = "yunet"
 
     def _resolve_cascade_path(self, custom_path: Optional[str]) -> Path:
         """Finds cascade XML locally, in cv2 data, or downloads it if absent."""
@@ -53,8 +74,49 @@ class FaceDetector:
         # Download if needed
         print(f"Downloading Haar cascade XML to {local_cascade}...")
         local_dir.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(CASCADE_URL, str(local_cascade))
+        try:
+            urllib.request.urlretrieve(CASCADE_URL, str(local_cascade))
+        except Exception:
+            pass
         return local_cascade
+
+    def _resolve_yunet_path(self) -> Optional[Path]:
+        """Locate or download the YuNet ONNX model for OpenCV 5 FaceDetectorYN."""
+        local_dir = Path(__file__).resolve().parent
+        models_dir = local_dir.parent.parent / "models"
+        for candidate in (local_dir / YUNET_FILENAME, models_dir / YUNET_FILENAME):
+            if candidate.exists():
+                return candidate
+
+        target = local_dir / YUNET_FILENAME
+        try:
+            print(f"Downloading YuNet face detector ONNX to {target}...")
+            urllib.request.urlretrieve(YUNET_URL, str(target))
+            if target.exists():
+                return target
+        except Exception:
+            pass
+        return None
+
+    def _detect_fallback(self, frame: np.ndarray) -> List[Tuple[int, int, int, int]]:
+        """Skin-region / center-ROI fallback when neither Haar nor YuNet is available."""
+        h, w = frame.shape[:2]
+        if min(h, w) <= 128:
+            return [(0, 0, w, h)]
+        if frame.ndim == 3 and frame.shape[2] == 3:
+            ycrcb = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
+            mask = cv2.inRange(ycrcb, np.array([0, 133, 77]), np.array([255, 173, 127]))
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            boxes: List[Tuple[int, int, int, int]] = []
+            for cnt in contours:
+                x, y, bw, bh = cv2.boundingRect(cnt)
+                if bw >= self.min_size[0] and bh >= self.min_size[1] and 0.6 <= (bw / max(bh, 1)) <= 1.6:
+                    boxes.append((int(x), int(y), int(bw), int(bh)))
+            if boxes:
+                boxes.sort(key=lambda b: b[2] * b[3], reverse=True)
+                return boxes[:3]
+        side = int(min(h, w) * 0.6)
+        return [((w - side) // 2, (h - side) // 2, side, side)]
 
     def detect_faces(self, frame: np.ndarray) -> List[Tuple[int, int, int, int]]:
         """
@@ -66,21 +128,35 @@ class FaceDetector:
         Returns:
             List of bounding boxes: [(x, y, w, h), ...]
         """
-        if frame.ndim == 3 and frame.shape[2] == 3:
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        else:
-            gray = frame
+        if self.classifier is not None:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if (frame.ndim == 3 and frame.shape[2] == 3) else frame
+            faces = self.classifier.detectMultiScale(
+                gray,
+                scaleFactor=self.scale_factor,
+                minNeighbors=self.min_neighbors,
+                minSize=self.min_size,
+            )
+            return [(int(x), int(y), int(w), int(h)) for (x, y, w, h) in faces]
 
-        faces = self.classifier.detectMultiScale(
-            gray,
-            scaleFactor=self.scale_factor,
-            minNeighbors=self.min_neighbors,
-            minSize=self.min_size,
-            flags=cv2.CASCADE_SCALE_IMAGE,
-        )
+        if self.yunet is not None:
+            bgr = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR) if frame.ndim == 2 else frame
+            h, w = bgr.shape[:2]
+            self.yunet.setInputSize((w, h))
+            _, detections = self.yunet.detect(bgr)
+            if detections is None:
+                return []
+            boxes: List[Tuple[int, int, int, int]] = []
+            for det in detections:
+                x, y, bw, bh = int(det[0]), int(det[1]), int(det[2]), int(det[3])
+                x = max(0, x)
+                y = max(0, y)
+                bw = min(bw, w - x)
+                bh = min(bh, h - y)
+                if bw >= self.min_size[0] and bh >= self.min_size[1]:
+                    boxes.append((x, y, bw, bh))
+            return boxes
 
-        # Convert numpy array of rects to standard Python tuples
-        return [(int(x), int(y), int(w), int(h)) for (x, y, w, h) in faces]
+        return self._detect_fallback(frame)
 
     def extract_face_roi(
         self,

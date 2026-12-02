@@ -8,7 +8,7 @@ import time
 import json
 import gc
 from pathlib import Path
-from typing import Dict, Any, Tuple
+from typing import Dict, Any, Tuple, cast
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -312,7 +312,10 @@ def train_final_model(
     y_pred = np.array(all_preds)
     test_acc = accuracy_score(y_true, y_pred) * 100.0
 
-    cls_report = classification_report(y_true, y_pred, target_names=CLASSES, output_dict=True, zero_division=0)
+    cls_report = cast(
+        Dict[str, Any],
+        classification_report(y_true, y_pred, target_names=CLASSES, output_dict=True, zero_division=0),
+    )
     cm = confusion_matrix(y_true, y_pred, labels=np.arange(len(CLASSES)))
     macro_p, macro_r, macro_f1, _ = precision_recall_fscore_support(y_true, y_pred, average="macro", zero_division=0)
     weighted_p, weighted_r, weighted_f1, _ = precision_recall_fscore_support(y_true, y_pred, average="weighted", zero_division=0)
@@ -321,9 +324,9 @@ def train_final_model(
     print("\n" + "=" * 75)
     print("           FINAL MODEL - TEST SET CLASSIFICATION REPORT")
     print("=" * 75)
-    print(f" Final Test Accuracy  : {test_acc:.2f}%")
-    print(f" Macro Avg F1-Score   : {macro_f1 * 100:.2f}%")
-    print(f" Weighted Avg F1-Score: {weighted_f1 * 100:.2f}%")
+    print(f" Final Test Accuracy  : {float(test_acc):.2f}%")
+    print(f" Macro Avg F1-Score   : {float(macro_f1) * 100:.2f}%")
+    print(f" Weighted Avg F1-Score: {float(weighted_f1) * 100:.2f}%")
     print("-" * 75)
     rows = []
     for cls_name in CLASSES:

@@ -1,7 +1,7 @@
 """
 Evaluation Metrics, Classification Report, and Confusion Matrix for Facial Expression Recognition.
 """
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, cast
 from pathlib import Path
 import json
 import numpy as np
@@ -77,12 +77,15 @@ class ModelEvaluator:
         acc = accuracy_score(y_true, y_pred) * 100.0
 
         # Detailed classification report
-        cls_rep_dict = classification_report(
-            y_true,
-            y_pred,
-            target_names=self.classes,
-            output_dict=True,
-            zero_division=0,
+        cls_rep_dict = cast(
+            Dict[str, Any],
+            classification_report(
+                y_true,
+                y_pred,
+                target_names=self.classes,
+                output_dict=True,
+                zero_division=0,
+            ),
         )
 
         cm = confusion_matrix(y_true, y_pred, labels=np.arange(len(self.classes)))
@@ -93,9 +96,9 @@ class ModelEvaluator:
             m = cls_rep_dict.get(cls_name, {})
             rows.append({
                 "Emotion": cls_name,
-                "Precision": round(m.get("precision", 0.0) * 100, 2),
-                "Recall": round(m.get("recall", 0.0) * 100, 2),
-                "F1-Score": round(m.get("f1-score", 0.0) * 100, 2),
+                "Precision": round(float(m.get("precision", 0.0)) * 100, 2),
+                "Recall": round(float(m.get("recall", 0.0)) * 100, 2),
+                "F1-Score": round(float(m.get("f1-score", 0.0)) * 100, 2),
                 "Support": int(m.get("support", 0)),
             })
         metrics_df = pd.DataFrame(rows)
@@ -109,13 +112,13 @@ class ModelEvaluator:
 
         self.results = {
             "test_loss": round(test_loss, 4),
-            "test_accuracy": round(acc, 2),
-            "macro_precision": round(macro_p * 100, 2),
-            "macro_recall": round(macro_r * 100, 2),
-            "macro_f1": round(macro_f1 * 100, 2),
-            "weighted_precision": round(weighted_p * 100, 2),
-            "weighted_recall": round(weighted_r * 100, 2),
-            "weighted_f1": round(weighted_f1 * 100, 2),
+            "test_accuracy": round(float(acc), 2),
+            "macro_precision": round(float(macro_p) * 100, 2),
+            "macro_recall": round(float(macro_r) * 100, 2),
+            "macro_f1": round(float(macro_f1) * 100, 2),
+            "weighted_precision": round(float(weighted_p) * 100, 2),
+            "weighted_recall": round(float(weighted_r) * 100, 2),
+            "weighted_f1": round(float(weighted_f1) * 100, 2),
             "y_true": y_true,
             "y_pred": y_pred,
             "confusion_matrix": cm,
