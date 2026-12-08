@@ -1,54 +1,87 @@
 """
-End-to-End Training & Evaluation Script for Baseline CNN.
+End-to-End Training & Evaluation Script for Baseline CNN (Task 1).
+Uses in-memory tensor caching for fast execution on CPU/GPU.
 """
 import argparse
-from pathlib import Path
+import os
+import time
 import torch
+from torch.utils.data import Dataset, DataLoader
 
-from ..data.config import PROJECT_ROOT, BATCH_SIZE
-from ..data.dataset import get_torch_dataloaders
+from ..data.config import BATCH_SIZE
+from ..data.dataset import FERDataset
 from ..data.distribution import ClassDistributionAnalyzer
 from ..models.baseline_cnn import build_baseline_cnn
 from .trainer import ModelTrainer
 from ..evaluation.evaluate import ModelEvaluator
 
 
+num_cores = min(4, os.cpu_count() or 4)
+torch.set_num_threads(num_cores)
+
+
+class _InMemoryTensorDataset(Dataset):
+    """Fast memory-resident tensor dataset for (N, 1, 48, 48) images."""
+
+    def __init__(self, x: torch.Tensor, y: torch.Tensor):
+        self.x = x
+        self.y = y
+
+    def __len__(self) -> int:
+        return self.x.size(0)
+
+    def __getitem__(self, idx: int):
+        return self.x[idx], self.y[idx]
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Train Baseline CNN for Facial Expression Recognition")
     parser.add_argument("--epochs", type=int, default=15, help="Number of training epochs (default: 15)")
-    parser.add_argument("--batch_size", type=int, default=BATCH_SIZE, help=f"Batch size (default: {BATCH_SIZE})")
+    parser.add_argument("--batch_size", type=int, default=128, help="Batch size (default: 128)")
     parser.add_argument("--lr", type=float, default=1e-3, help="Learning rate (default: 0.001)")
     parser.add_argument("--weight_decay", type=float, default=1e-4, help="L2 Regularization weight decay")
     parser.add_argument("--patience", type=int, default=5, help="Early stopping patience (default: 5)")
-    parser.add_argument("--use_class_weights", action="store_true", default=True, help="Use balanced class weights in loss")
+    parser.add_argument("--use_class_weights", action="store_true", default=False, help="Use balanced class weights in loss")
     parser.add_argument("--model_name", type=str, default="baseline_cnn", help="Model name prefix for checkpoints")
     return parser.parse_args()
 
 
 def train_baseline(
     epochs: int = 15,
-    batch_size: int = BATCH_SIZE,
+    batch_size: int = 128,
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
     patience: int = 5,
-    use_class_weights: bool = True,
+    use_class_weights: bool = False,
     model_name: str = "baseline_cnn",
 ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Using compute device: {device}")
+    print(f"Using compute device: {device} (CPU threads: {torch.get_num_threads()})")
 
-    # 1. Load DataLoaders
-    print("Preparing PyTorch DataLoaders (Train, Val, Test)...")
-    loaders = get_torch_dataloaders(
+    # 1. Load Data into RAM once (avoids slow per-epoch disk I/O)
+    t0 = time.time()
+    print("Loading FER-2013 dataset into RAM (Train, Val, Test)...")
+    ds = FERDataset(validation_split=0.2)
+    (X_tr, y_tr), (X_val, y_val), (X_te, y_te) = ds.load_all_to_memory(grayscale=True)
+
+    train_loader = DataLoader(
+        _InMemoryTensorDataset(torch.from_numpy(X_tr).permute(0, 3, 1, 2).float().contiguous(), torch.from_numpy(y_tr).long()),
         batch_size=batch_size,
-        augment_train=True,
-        grayscale=True,
+        shuffle=True,
     )
-    train_loader = loaders["train"]
-    val_loader = loaders["val"]
-    test_loader = loaders["test"]
+    val_loader = DataLoader(
+        _InMemoryTensorDataset(torch.from_numpy(X_val).permute(0, 3, 1, 2).float().contiguous(), torch.from_numpy(y_val).long()),
+        batch_size=batch_size,
+        shuffle=False,
+    )
+    test_loader = DataLoader(
+        _InMemoryTensorDataset(torch.from_numpy(X_te).permute(0, 3, 1, 2).float().contiguous(), torch.from_numpy(y_te).long()),
+        batch_size=batch_size,
+        shuffle=False,
+    )
+    print(f"Dataset ready in {time.time() - t0:.1f}s (Train={len(X_tr):,}, Val={len(X_val):,}, Test={len(X_te):,})")
 
-    # 2. Compute Class Weights for CrossEntropyLoss
+    # 2. Optional Class Weights for CrossEntropyLoss
     class_weights_tensor = None
     if use_class_weights:
         analyzer = ClassDistributionAnalyzer()
@@ -76,6 +109,7 @@ def train_baseline(
         epochs=epochs,
         early_stopping_patience=patience,
         model_name=model_name,
+        save_artifacts=True,
     )
 
     # 5. Evaluate Best Model on Test Set

@@ -9,7 +9,7 @@ import torch.nn.functional as F
 
 from ..data.config import CLASSES, NUM_CLASSES, PROJECT_ROOT
 from ..models.baseline_cnn import BaselineCNN
-from ..models.regularized_cnn import RegularizedCNN, DropoutCNN, StandardCNN
+from ..models.regularized_cnn import RegularizedCNN, DropoutCNN, StandardCNN, ImprovedFERCNN
 
 
 class EmotionClassifier:
@@ -70,9 +70,15 @@ class EmotionClassifier:
             print(f"Loading emotion recognition model weights from: {resolved_path.name}")
             checkpoint = torch.load(resolved_path, map_location=self.device, weights_only=False)
             state_dict = checkpoint.get("model_state_dict", checkpoint)
+            arch = checkpoint.get("arch") if isinstance(checkpoint, dict) else None
 
-            # Detect architecture type from keys
-            if any(k.startswith("conv1_1") for k in state_dict.keys()):
+            # Detect architecture type from metadata or state_dict keys
+            if arch == "ImprovedFERCNN" or any(k.startswith("features.") for k in state_dict.keys()):
+                model = ImprovedFERCNN(
+                    in_channels=1,
+                    num_classes=self.num_classes,
+                )
+            elif any(k.startswith("conv1_1") for k in state_dict.keys()):
                 has_bn = any("bn1_1" in k for k in state_dict.keys())
                 model = RegularizedCNN(
                     in_channels=1,

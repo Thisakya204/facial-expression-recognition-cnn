@@ -1,8 +1,9 @@
 """
 Model Training Pipeline and Early Stopping for Facial Expression Recognition.
 """
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
 from pathlib import Path
+import gc
 import json
 import time
 import numpy as np
@@ -136,10 +137,11 @@ class ModelTrainer:
             images = images.to(self.device)
             labels = labels.to(self.device)
 
-            self.optimizer.zero_grad()
+            self.optimizer.zero_grad(set_to_none=True)
             outputs = self.model(images)
             loss = self.criterion(outputs, labels)
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=1.0)
             self.optimizer.step()
 
             running_loss += loss.item() * images.size(0)
@@ -180,6 +182,7 @@ class ModelTrainer:
         epochs: int = 15,
         early_stopping_patience: int = 5,
         model_name: str = "baseline_cnn",
+        save_artifacts: bool = True,
     ) -> Dict[str, List[float]]:
         """
         Executes complete training loop across specified epochs.
@@ -245,6 +248,7 @@ class ModelTrainer:
                 f"Val Loss: {val_loss:.4f} | Val Acc: {val_acc:.2f}% | "
                 f"LR: {current_lr:.6f} ({epoch_duration:.1f}s){best_tag}"
             )
+            gc.collect()
 
             if early_stopping.early_stop:
                 print(f"\n[!] Early stopping triggered at epoch {epoch}! Best epoch was {early_stopping.best_epoch}.")
@@ -261,8 +265,9 @@ class ModelTrainer:
             self.model.load_state_dict(checkpoint["model_state_dict"])
             print(f"Loaded best checkpoint (Epoch {checkpoint['epoch']}, Val Acc: {checkpoint['val_acc']:.2f}%)")
 
-        self.save_history()
-        self.plot_history()
+        if save_artifacts:
+            self.save_history()
+            self.plot_history()
         return self.history
 
     def save_history(self, path: Optional[Path] = None) -> Path:

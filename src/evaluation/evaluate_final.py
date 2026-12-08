@@ -19,7 +19,7 @@ from sklearn.metrics import (
 
 from src.data.config import CLASSES, NUM_CLASSES, RESULTS_DIR, GRAPHS_DIR, CONFUSION_MATRIX_DIR
 from src.data.dataset import FERDataset
-from src.models.regularized_cnn import FullRegularizedCNN
+from src.models.regularized_cnn import FullRegularizedCNN, ImprovedFERCNN
 
 
 def run_final_evaluation(
@@ -41,10 +41,14 @@ def run_final_evaluation(
     print(f"Loaded {len(test_x)} test samples.")
 
     # 2. Load model & weights
-    print("\n[2/4] Loading FullRegularizedCNN model weights...")
-    model = FullRegularizedCNN(in_channels=1, num_classes=NUM_CLASSES).to(device)
+    print("\n[2/4] Loading trained model weights...")
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
     state_dict = ckpt.get("model_state_dict", ckpt)
+    arch = ckpt.get("arch") if isinstance(ckpt, dict) else None
+    if arch == "ImprovedFERCNN" or any(k.startswith("features.") for k in state_dict.keys()):
+        model = ImprovedFERCNN(in_channels=1, num_classes=NUM_CLASSES).to(device)
+    else:
+        model = FullRegularizedCNN(in_channels=1, num_classes=NUM_CLASSES).to(device)
     model.load_state_dict(state_dict)
     model.eval()
 
@@ -144,7 +148,7 @@ def run_final_evaluation(
 
     # Save JSON summary
     summary_data = {
-        "model_name": "FullRegularizedCNN",
+        "model_name": model.__class__.__name__,
         "checkpoint": checkpoint_path,
         "best_epoch": epoch_info,
         "best_val_acc": round(val_acc_info, 2),

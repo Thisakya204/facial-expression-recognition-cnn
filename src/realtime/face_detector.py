@@ -164,6 +164,7 @@ class FaceDetector:
         bbox: Tuple[int, int, int, int],
         target_size: Tuple[int, int] = (48, 48),
         margin_pct: float = 0.08,
+        enhance: bool = False,
     ) -> np.ndarray:
         """
         Extracts, pads with margin, crops, resizes, and normalizes the face region for CNN input.
@@ -200,11 +201,11 @@ class FaceDetector:
         # Resize to CNN target dimensions
         resized = cv2.resize(gray_crop, target_size, interpolation=cv2.INTER_AREA)
 
-        # Histogram equalization for contrast clarity under varying lighting
-        equalized = cv2.equalizeHist(resized)
+        # Optional histogram equalization (disabled by default to match training preprocessing)
+        processed = cv2.equalizeHist(resized) if enhance else resized
 
         # Normalize pixel values to [0, 1]
-        normalized = equalized.astype(np.float32) / 255.0
+        normalized = processed.astype(np.float32) / 255.0
 
         # Expand channel dimension: (H, W) -> (H, W, 1)
         return np.expand_dims(normalized, axis=-1)

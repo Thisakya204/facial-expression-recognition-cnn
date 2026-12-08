@@ -42,11 +42,20 @@ class ClassDistributionAnalyzer:
         """
         Scans train and test folders, computes counts, percentages, and class weights.
         """
+        img_exts = (".jpg", ".jpeg", ".png")
         for cls in self.classes:
             tr_cls_dir = self.train_dir / cls
             te_cls_dir = self.test_dir / cls
-            self.train_counts[cls] = len(os.listdir(tr_cls_dir)) if tr_cls_dir.exists() else 0
-            self.test_counts[cls] = len(os.listdir(te_cls_dir)) if te_cls_dir.exists() else 0
+            self.train_counts[cls] = (
+                sum(1 for f in os.listdir(tr_cls_dir) if f.lower().endswith(img_exts))
+                if tr_cls_dir.exists()
+                else 0
+            )
+            self.test_counts[cls] = (
+                sum(1 for f in os.listdir(te_cls_dir) if f.lower().endswith(img_exts))
+                if te_cls_dir.exists()
+                else 0
+            )
 
         total_train = sum(self.train_counts.values())
         total_test = sum(self.test_counts.values())

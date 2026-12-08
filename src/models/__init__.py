@@ -8,6 +8,7 @@ from .regularized_cnn import (
     DropoutCNN,
     BatchNormCNN,
     FullRegularizedCNN,
+    ImprovedFERCNN,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "DropoutCNN",
     "BatchNormCNN",
     "FullRegularizedCNN",
+    "ImprovedFERCNN",
 ]
