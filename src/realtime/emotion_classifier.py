@@ -3,6 +3,7 @@ CNN Inference Engine and Temporal Probability Smoothing for Real-Time Emotion Cl
 """
 from typing import Dict, Tuple, Optional, List
 from pathlib import Path
+import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -10,6 +11,13 @@ import torch.nn.functional as F
 from ..data.config import CLASSES, NUM_CLASSES, PROJECT_ROOT
 from ..models.baseline_cnn import BaselineCNN
 from ..models.regularized_cnn import RegularizedCNN, DropoutCNN, StandardCNN, ImprovedFERCNN
+from ..models.transfer_cnn import TransferFERResNet
+
+# HSEmotion enet_b0_8_best_vgaf 8-class order:
+# [0: angry, 1: contempt, 2: disgust, 3: fear, 4: happy, 5: neutral, 6: sad, 7: surprise]
+_HSEMOTION_7CLASS_INDICES = [0, 2, 3, 4, 5, 6, 7]
+_IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+_IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 class EmotionClassifier:
@@ -22,7 +30,7 @@ class EmotionClassifier:
         self,
         model_path: Optional[str] = None,
         device: Optional[torch.device] = None,
-        smoothing_alpha: float = 0.35,
+        smoothing_alpha: float = 0.45,
         classes: List[str] = CLASSES,
     ):
         self.device = device or (torch.device("cuda" if torch.cuda.is_available() else "cpu"))
@@ -30,19 +38,31 @@ class EmotionClassifier:
         self.num_classes = len(classes)
         self.smoothing_alpha = smoothing_alpha
 
-        # EMA smoothed probabilities for stability
+        # EMA smoothed probabilities per tracked face slot for stability
         self.smoothed_probs: Optional[np.ndarray] = None
+        self._smoothed_probs_by_id: Dict[int, np.ndarray] = {}
+        self.onnx_net: Optional[cv2.dnn.Net] = None
+        self.expects_rgb: bool = False
 
         # Load model
         self.model = self._load_model(model_path)
-        self.model.to(self.device)
-        self.model.eval()
+        if self.model is not None:
+            self.model.to(self.device)
+            self.model.eval()
+            self.expected_input_size: Tuple[int, int] = (
+                (self.model.input_size, self.model.input_size)
+                if isinstance(self.model, TransferFERResNet)
+                else (48, 48)
+            )
+        else:
+            self.expected_input_size = (224, 224)
 
     def _find_default_checkpoint(self) -> Optional[Path]:
         """Scans the models directory for the best available checkpoint."""
         models_dir = PROJECT_ROOT / "models"
         candidates = [
             models_dir / "final_model_best.pth",
+            models_dir / "transfer_resnet18_best.pth",
             models_dir / "exp_Full_Regularization_best.pth",
             models_dir / "exp_Dropout_Only_best.pth",
             models_dir / "baseline_cnn_best.pth",
@@ -50,6 +70,7 @@ class EmotionClassifier:
             models_dir / "final_model_last.pth",
             models_dir / "exp_Dropout_Only_last.pth",
             models_dir / "exp_Baseline_NoReg_last.pth",
+            models_dir / "enet_b0_8_best_vgaf.onnx",
         ]
         for c in candidates:
             if c.exists():
@@ -62,18 +83,41 @@ class EmotionClassifier:
 
         return None
 
-    def _load_model(self, model_path: Optional[str]) -> torch.nn.Module:
-        """Instantiates CNN architecture and loads trained weights."""
-        resolved_path = Path(model_path) if model_path else self._find_default_checkpoint()
+    def _load_model(self, model_path: Optional[str]) -> Optional[torch.nn.Module]:
+        """Instantiates CNN architecture (or ONNX AffectNet/HSEmotion model) and loads weights."""
+        if model_path:
+            resolved_path = Path(model_path)
+            if not resolved_path.exists() and not resolved_path.is_absolute():
+                candidate = PROJECT_ROOT / resolved_path
+                if candidate.exists():
+                    resolved_path = candidate
+            if not resolved_path.exists():
+                print(f"[!] Warning: Specified model checkpoint not found: {model_path}")
+        else:
+            resolved_path = self._find_default_checkpoint()
 
         if resolved_path and resolved_path.exists():
+            if resolved_path.suffix.lower() == ".onnx":
+                print(f"Loading emotion recognition ONNX model from: {resolved_path.name}")
+                self.onnx_net = cv2.dnn.readNetFromONNX(str(resolved_path))
+                self.expects_rgb = True
+                print("Successfully loaded ONNX model (AffectNet/VGAF EfficientNet-B0)")
+                return None
+
             print(f"Loading emotion recognition model weights from: {resolved_path.name}")
             checkpoint = torch.load(resolved_path, map_location=self.device, weights_only=False)
             state_dict = checkpoint.get("model_state_dict", checkpoint)
-            arch = checkpoint.get("arch") if isinstance(checkpoint, dict) else None
 
             # Detect architecture type from metadata or state_dict keys
-            if arch == "ImprovedFERCNN" or any(k.startswith("features.") for k in state_dict.keys()):
+            arch = checkpoint.get("arch") if isinstance(checkpoint, dict) else None
+            if arch == "TransferFERResNet" or any(
+                k.startswith("backbone.") for k in state_dict.keys()
+            ):
+                model = TransferFERResNet(
+                    num_classes=self.num_classes,
+                    input_size=int(checkpoint.get("input_size", 96)),
+                )
+            elif arch == "ImprovedFERCNN" or any(k.startswith("features.") for k in state_dict.keys()):
                 model = ImprovedFERCNN(
                     in_channels=1,
                     num_classes=self.num_classes,
@@ -98,44 +142,65 @@ class EmotionClassifier:
         return model
 
     @torch.no_grad()
-    def predict(self, face_roi: np.ndarray) -> Tuple[str, float, Dict[str, float]]:
+    def predict(self, face_roi: np.ndarray, track_id: int = 0) -> Tuple[str, float, Dict[str, float]]:
         """
-        Runs CNN inference on a preprocessed face ROI.
+        Runs CNN/ONNX inference on a preprocessed face ROI.
 
         Args:
-            face_roi: (48, 48, 1) normalized float32 numpy array.
+            face_roi: Normalized float32 numpy array ((224,224,3) RGB for ONNX, or (H,W,1) gray for PyTorch).
+            track_id: Face slot index so multiple faces keep independent smoothing state.
 
         Returns:
             top_emotion: Name of highest probability emotion (e.g. 'happy').
             confidence: Highest probability as a percentage (e.g. 91.4).
             prob_dict: Dictionary mapping each emotion class to its confidence percentage.
         """
-        # Convert (H, W, C) -> (B, C, H, W)
-        tensor_in = torch.from_numpy(face_roi).permute(2, 0, 1).unsqueeze(0).float().to(self.device)
-
-        logits = self.model(tensor_in)
-        raw_probs = F.softmax(logits, dim=-1).squeeze(0).cpu().numpy()
-
-        # Apply Exponential Moving Average (EMA) smoothing for stability
-        if self.smoothed_probs is None:
-            self.smoothed_probs = raw_probs
+        if self.onnx_net is not None:
+            norm_img = (face_roi.astype(np.float32) - _IMAGENET_MEAN) / _IMAGENET_STD
+            blob = np.transpose(norm_img, (2, 0, 1))[None, ...]
+            self.onnx_net.setInput(blob)
+            logits = self.onnx_net.forward()[0][_HSEMOTION_7CLASS_INDICES]
+            exp_logits = np.exp(logits - np.max(logits))
+            raw_probs = (exp_logits / exp_logits.sum()).astype(np.float32)
         else:
-            self.smoothed_probs = (
-                self.smoothing_alpha * raw_probs
-                + (1.0 - self.smoothing_alpha) * self.smoothed_probs
-            )
+            assert self.model is not None
+            # Convert (H, W, C) -> (2, C, H, W) with horizontal-flip TTA for stability
+            tensor_in = torch.from_numpy(face_roi).permute(2, 0, 1).unsqueeze(0).float().to(self.device)
+            tensor_tta = torch.cat([tensor_in, torch.flip(tensor_in, dims=[-1])], dim=0)
 
-        top_idx = int(np.argmax(self.smoothed_probs))
+            logits = self.model(tensor_tta)
+            raw_probs = F.softmax(logits, dim=-1).mean(dim=0).cpu().numpy()
+
+        # Apply Exponential Moving Average (EMA) smoothing per face slot
+        prev_probs = self._smoothed_probs_by_id.get(track_id)
+        if prev_probs is None:
+            smoothed = raw_probs
+        else:
+            smoothed = (
+                self.smoothing_alpha * raw_probs
+                + (1.0 - self.smoothing_alpha) * prev_probs
+            )
+        self._smoothed_probs_by_id[track_id] = smoothed
+        if track_id == 0:
+            self.smoothed_probs = smoothed
+
+        top_idx = int(np.argmax(smoothed))
         top_emotion = self.classes[top_idx]
-        confidence = float(self.smoothed_probs[top_idx] * 100.0)
+        confidence = float(smoothed[top_idx] * 100.0)
 
         prob_dict = {
-            cls_name: float(self.smoothed_probs[i] * 100.0)
+            cls_name: float(smoothed[i] * 100.0)
             for i, cls_name in enumerate(self.classes)
         }
 
         return top_emotion, confidence, prob_dict
 
-    def reset_smoothing(self) -> None:
-        """Resets temporal smoothing history (e.g., when a face leaves the frame)."""
-        self.smoothed_probs = None
+    def reset_smoothing(self, active_count: int = 0) -> None:
+        """Resets temporal smoothing history (or trims slots beyond active_count)."""
+        if active_count <= 0:
+            self.smoothed_probs = None
+            self._smoothed_probs_by_id.clear()
+        else:
+            stale = [k for k in self._smoothed_probs_by_id if k >= active_count]
+            for k in stale:
+                del self._smoothed_probs_by_id[k]
