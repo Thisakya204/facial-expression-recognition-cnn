@@ -50,7 +50,7 @@ models/*.onnx
 !models/.gitkeep
 
 # Results / outputs (keep folder structure via .gitkeep)
-results/screenshots/
+!results/screenshots/*.png
 !results/confusion_matrix/.gitkeep
 !results/confusion_matrix/*.png
 
