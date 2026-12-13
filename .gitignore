@@ -59,9 +59,6 @@ experiments/*.log
 experiments/*.csv
 !experiments/.gitkeep
 
-# Report artifacts
-!report/.gitkeep
-
 # Dataset images and cached tensors (keep directory structure via .gitkeep)
 dataset/**/*.jpg
 dataset/**/*.jpeg

@@ -26,8 +26,6 @@ facial-expression-recognition/
 │
 ├── models/                      # Saved trained models (.keras, .h5, etc.)
 │
-├── report/                      # Project documentation, presentations, and reports
-│
 ├── requirements.txt             # Project dependencies
 ├── README.md                    # Project overview and setup instructions
 └── .gitignore                   # Git ignore configuration
