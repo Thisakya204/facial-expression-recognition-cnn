@@ -10,6 +10,7 @@ from .regularized_cnn import (
     FullRegularizedCNN,
     ImprovedFERCNN,
 )
+from .transfer_cnn import TransferFERResNet
 
 __all__ = [
     "BaselineCNN",
@@ -20,4 +21,5 @@ __all__ = [
     "BatchNormCNN",
     "FullRegularizedCNN",
     "ImprovedFERCNN",
+    "TransferFERResNet",
 ]

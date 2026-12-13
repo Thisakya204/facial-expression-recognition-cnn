@@ -4,6 +4,7 @@ Loads best trained model checkpoint, computes detailed test metrics,
 and saves the final Confusion Matrix and Per-Class F1 plots.
 """
 import json
+import sys
 from pathlib import Path
 from typing import Any, Dict, cast
 import numpy as np
@@ -17,7 +18,11 @@ from sklearn.metrics import (
     precision_recall_fscore_support,
 )
 
-from src.data.config import CLASSES, NUM_CLASSES, RESULTS_DIR, GRAPHS_DIR, CONFUSION_MATRIX_DIR
+_project_root = Path(__file__).resolve().parent.parent.parent
+if str(_project_root) not in sys.path:
+    sys.path.insert(0, str(_project_root))
+
+from src.data.config import CLASSES, NUM_CLASSES, PROJECT_ROOT, RESULTS_DIR, GRAPHS_DIR, CONFUSION_MATRIX_DIR
 from src.data.dataset import FERDataset
 from src.models.regularized_cnn import FullRegularizedCNN, ImprovedFERCNN
 
@@ -26,23 +31,37 @@ def run_final_evaluation(
     checkpoint_path: str = "models/final_model_best.pth",
     batch_size: int = 64,
 ):
+    resolved_ckpt = Path(checkpoint_path)
+    if not resolved_ckpt.exists() and not resolved_ckpt.is_absolute():
+        resolved_ckpt = PROJECT_ROOT / resolved_ckpt
+    if not resolved_ckpt.exists():
+        raise FileNotFoundError(
+            f"Checkpoint not found: {checkpoint_path}. Train the model first (python -m src.training.train_final)."
+        )
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("=" * 70)
     print("        FINAL MODEL EVALUATION ON FER-2013 TEST SET")
     print("=" * 70)
-    print(f"Device: {device} | Checkpoint: {checkpoint_path}")
+    print(f"Device: {device} | Checkpoint: {resolved_ckpt}")
 
-    # 1. Load test data into memory
+    # 1. Load test data into memory (prefer equalized cache if available)
     print("\n[1/4] Loading test dataset...")
-    ds = FERDataset(validation_split=0.2)
-    X_te, y_te = ds.load_split_to_memory("test", grayscale=True)
-    test_x = torch.from_numpy(X_te).permute(0, 3, 1, 2).float()
-    test_y = torch.from_numpy(y_te).long()
+    cache_path = PROJECT_ROOT / "dataset" / "fer2013_eq_cache.npz"
+    if cache_path.exists():
+        cached = np.load(cache_path)
+        test_x = torch.from_numpy(cached["test_x"]).float()
+        test_y = torch.from_numpy(cached["test_y"]).long()
+    else:
+        ds = FERDataset(validation_split=0.2)
+        X_te, y_te = ds.load_split_to_memory("test", grayscale=True)
+        test_x = torch.from_numpy(X_te).permute(0, 3, 1, 2).float()
+        test_y = torch.from_numpy(y_te).long()
     print(f"Loaded {len(test_x)} test samples.")
 
     # 2. Load model & weights
     print("\n[2/4] Loading trained model weights...")
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    ckpt = torch.load(resolved_ckpt, map_location=device, weights_only=False)
     state_dict = ckpt.get("model_state_dict", ckpt)
     arch = ckpt.get("arch") if isinstance(ckpt, dict) else None
     if arch == "ImprovedFERCNN" or any(k.startswith("features.") for k in state_dict.keys()):

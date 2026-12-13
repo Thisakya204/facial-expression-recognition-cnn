@@ -42,17 +42,17 @@ class ClassDistributionAnalyzer:
         """
         Scans train and test folders, computes counts, percentages, and class weights.
         """
-        img_exts = (".jpg", ".jpeg", ".png")
+        image_exts = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
         for cls in self.classes:
             tr_cls_dir = self.train_dir / cls
             te_cls_dir = self.test_dir / cls
             self.train_counts[cls] = (
-                sum(1 for f in os.listdir(tr_cls_dir) if f.lower().endswith(img_exts))
+                sum(1 for f in os.listdir(tr_cls_dir) if f.lower().endswith(image_exts))
                 if tr_cls_dir.exists()
                 else 0
             )
             self.test_counts[cls] = (
-                sum(1 for f in os.listdir(te_cls_dir) if f.lower().endswith(img_exts))
+                sum(1 for f in os.listdir(te_cls_dir) if f.lower().endswith(image_exts))
                 if te_cls_dir.exists()
                 else 0
             )
@@ -62,17 +62,20 @@ class ClassDistributionAnalyzer:
         total_all = total_train + total_test
 
         # Compute balanced class weights for training: N / (n_classes * count)
-        train_labels = []
-        for idx, cls in enumerate(self.classes):
-            train_labels.extend([idx] * self.train_counts[cls])
-        
-        train_labels_arr = np.array(train_labels)
-        unique_classes = np.arange(len(self.classes))
-        raw_weights = compute_class_weight(
-            class_weight="balanced",
-            classes=unique_classes,
-            y=train_labels_arr,
-        )
+        if total_train > 0 and all(self.train_counts[cls] > 0 for cls in self.classes):
+            train_labels = []
+            for idx, cls in enumerate(self.classes):
+                train_labels.extend([idx] * self.train_counts[cls])
+
+            train_labels_arr = np.array(train_labels)
+            unique_classes = np.arange(len(self.classes))
+            raw_weights = compute_class_weight(
+                class_weight="balanced",
+                classes=unique_classes,
+                y=train_labels_arr,
+            )
+        else:
+            raw_weights = np.ones(len(self.classes), dtype=np.float64)
         class_weights = {self.classes[i]: float(np.round(raw_weights[i], 4)) for i in range(len(self.classes))}
         class_weights_dict_idx = {i: float(np.round(raw_weights[i], 4)) for i in range(len(self.classes))}
 

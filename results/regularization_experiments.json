@@ -1,233 +1,306 @@
 {
     "Baseline_NoReg": {
-        "name": "1. Baseline (No Reg)",
-        "description": "3-Block CNN, No Dropout, No BatchNorm, No Augmentation",
-        "final_train_acc": 60.75,
-        "best_val_acc": 54.11,
-        "overfitting_gap": 6.64,
-        "test_accuracy": 54.33,
-        "test_macro_precision": 52.51,
-        "test_macro_recall": 50.48,
-        "test_macro_f1": 50.77,
-        "test_weighted_f1": 54.33,
-        "epochs_run": 5,
-        "train_duration_sec": 902.0,
+        "name": "1. Baseline (No Regularization)",
+        "description": "No Dropout, No BatchNorm, No Augmentation",
+        "final_train_acc": 62.18,
+        "best_val_acc": 53.2,
+        "overfitting_gap": 8.98,
+        "test_accuracy": 52.02,
+        "test_macro_f1": 49.72,
+        "epochs_run": 6,
+        "train_duration_sec": 2294.1,
         "history": {
             "train_loss": [
-                1.7069,
-                1.4624,
-                1.3019,
-                1.1714,
-                1.0523
+                1.8325,
+                1.5664,
+                1.3889,
+                1.2526,
+                1.1382,
+                1.0115
             ],
             "train_acc": [
-                32.22,
-                44.25,
-                50.91,
-                56.05,
-                60.75
+                27.1,
+                41.83,
+                48.46,
+                53.34,
+                57.24,
+                62.18
             ],
             "val_loss": [
-                1.5927,
-                1.418,
-                1.2948,
-                1.2374,
-                1.2446
+                1.6838,
+                1.5079,
+                1.3762,
+                1.3297,
+                1.3156,
+                1.3491
             ],
             "val_acc": [
-                37.04,
-                45.66,
-                50.68,
-                53.13,
-                54.11
+                37.5,
+                42.95,
+                49.46,
+                51.81,
+                52.14,
+                53.2
             ],
             "learning_rates": [
-                0.0005,
-                0.0005,
-                0.0005,
-                0.0005,
-                0.0005
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006
             ],
             "epoch_times": [
-                174.4,
-                180.1,
-                169.8,
-                169.7,
-                203.0
+                126.75,
+                1666.65,
+                129.09,
+                124.12,
+                122.38,
+                120.19
             ]
         }
     },
-    "Dropout_WeightDecay": {
-        "name": "2. Dropout + Weight Decay",
-        "description": "Dropout (0.25/0.5) + L2 Weight Decay (1e-4)",
-        "final_train_acc": 39.06,
-        "best_val_acc": 44.06,
-        "overfitting_gap": -5.0,
-        "test_accuracy": 44.48,
-        "test_macro_precision": 37.86,
-        "test_macro_recall": 35.1,
-        "test_macro_f1": 31.54,
-        "test_weighted_f1": 39.02,
-        "epochs_run": 5,
-        "train_duration_sec": 803.4,
+    "Dropout_Only": {
+        "name": "2. Dropout Only",
+        "description": "Dropout (0.25/0.5), No BatchNorm, No Augmentation",
+        "final_train_acc": 41.57,
+        "best_val_acc": 46.1,
+        "overfitting_gap": -4.53,
+        "test_accuracy": 46.0,
+        "test_macro_f1": 37.17,
+        "epochs_run": 6,
+        "train_duration_sec": 760.8,
         "history": {
             "train_loss": [
-                1.8779,
-                1.8218,
-                1.7519,
-                1.6392,
-                1.5538
+                1.9095,
+                1.9016,
+                1.8873,
+                1.7894,
+                1.6665,
+                1.5823
             ],
             "train_acc": [
-                23.23,
-                24.87,
-                28.01,
-                35.01,
-                39.06
+                21.6,
+                23.22,
+                24.54,
+                30.75,
+                37.76,
+                41.57
             ],
             "val_loss": [
-                1.8252,
-                1.8089,
-                1.6541,
-                1.5129,
-                1.4348
+                1.8947,
+                1.8911,
+                1.8436,
+                1.6547,
+                1.5439,
+                1.4905
             ],
             "val_acc": [
                 25.13,
                 25.13,
-                31.64,
-                41.34,
-                44.06
+                28.11,
+                39.32,
+                43.52,
+                46.1
             ],
             "learning_rates": [
-                0.0005,
-                0.0005,
-                0.0005,
-                0.0005,
-                0.0005
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006
             ],
             "epoch_times": [
-                170.0,
-                168.9,
-                159.2,
-                153.3,
-                150.4
+                126.57,
+                126.52,
+                124.76,
+                125.28,
+                124.17,
+                130.28
             ]
         }
     },
     "BatchNorm_Only": {
         "name": "3. BatchNorm Only",
-        "description": "BatchNorm2d & BatchNorm1d, No Dropout, No Augmentation",
-        "final_train_acc": 85.44,
-        "best_val_acc": 57.75,
-        "overfitting_gap": 30.69,
-        "test_accuracy": 57.73,
-        "test_macro_precision": 60.31,
-        "test_macro_recall": 52.25,
-        "test_macro_f1": 54.15,
-        "test_weighted_f1": 56.96,
-        "epochs_run": 5,
-        "train_duration_sec": 940.7,
+        "description": "BatchNorm, No Dropout, No Augmentation",
+        "final_train_acc": 99.03,
+        "best_val_acc": 51.58,
+        "overfitting_gap": 47.72,
+        "test_accuracy": 50.21,
+        "test_macro_f1": 45.09,
+        "epochs_run": 6,
+        "train_duration_sec": 818.6,
         "history": {
             "train_loss": [
-                1.4836,
-                1.1229,
-                0.9042,
-                0.6655,
-                0.4321
+                1.6244,
+                1.1294,
+                0.7772,
+                0.4642,
+                0.2462,
+                0.0825
             ],
             "train_acc": [
-                42.94,
-                57.96,
-                66.63,
-                76.44,
-                85.44
+                39.47,
+                59.15,
+                73.46,
+                86.22,
+                94.05,
+                99.03
             ],
             "val_loss": [
-                1.4013,
-                1.1925,
-                1.1692,
-                1.2833,
-                1.4701
+                1.442,
+                1.4253,
+                1.4971,
+                1.5577,
+                1.734,
+                1.7157
             ],
             "val_acc": [
-                46.31,
-                54.88,
-                57.75,
-                55.87,
-                54.75
+                47.58,
+                49.98,
+                49.74,
+                50.28,
+                51.58,
+                51.31
             ],
             "learning_rates": [
-                0.001,
-                0.001,
-                0.001,
-                0.001,
-                0.001
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0003
             ],
             "epoch_times": [
-                182.7,
-                187.9,
-                194.4,
-                186.8,
-                186.8
+                148.57,
+                144.9,
+                132.48,
+                130.33,
+                129.91,
+                128.39
             ]
         }
     },
     "Augmentation_Only": {
         "name": "4. Augmentation Only",
-        "description": "Flip + Reflect Crop + Jitter + Cutout, No Dropout/BN",
-        "final_train_acc": 50.61,
-        "best_val_acc": 50.75,
-        "overfitting_gap": -0.14,
-        "test_accuracy": 51.56,
-        "test_macro_precision": 47.19,
-        "test_macro_recall": 42.84,
-        "test_macro_f1": 42.5,
-        "test_weighted_f1": 49.51,
-        "epochs_run": 5,
-        "train_duration_sec": 1397.8,
+        "description": "Data Augmentation (Flip, Rotate, Zoom), No Dropout/BN",
+        "final_train_acc": 51.29,
+        "best_val_acc": 51.32,
+        "overfitting_gap": -0.03,
+        "test_accuracy": 51.78,
+        "test_macro_f1": 45.81,
+        "epochs_run": 6,
+        "train_duration_sec": 685.2,
         "history": {
             "train_loss": [
-                1.7687,
-                1.5928,
-                1.4714,
-                1.3784,
-                1.295
+                1.8625,
+                1.6789,
+                1.5611,
+                1.4604,
+                1.375,
+                1.3271
             ],
             "train_acc": [
-                28.78,
-                38.6,
-                43.49,
-                47.21,
-                50.61
+                26.31,
+                37.47,
+                42.24,
+                46.27,
+                49.42,
+                51.29
             ],
             "val_loss": [
-                1.6117,
-                1.4603,
-                1.3664,
-                1.2792,
-                1.2643
+                1.7376,
+                1.5788,
+                1.5033,
+                1.4152,
+                1.3914,
+                1.3386
             ],
             "val_acc": [
-                36.22,
-                43.71,
-                47.53,
-                50.0,
-                50.75
+                35.18,
+                41.43,
+                44.11,
+                47.79,
+                47.81,
+                51.32
             ],
             "learning_rates": [
-                0.0005,
-                0.0005,
-                0.0005,
-                0.0005,
-                0.0005
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006
             ],
             "epoch_times": [
-                185.2,
-                283.3,
-                300.6,
-                317.3,
-                304.7
+                120.63,
+                113.31,
+                106.64,
+                120.28,
+                107.67,
+                113.32
+            ]
+        }
+    },
+    "Full_Regularization": {
+        "name": "5. Full Regularization",
+        "description": "BatchNorm + Dropout + Data Augmentation",
+        "final_train_acc": 39.74,
+        "best_val_acc": 45.96,
+        "overfitting_gap": -6.22,
+        "test_accuracy": 45.56,
+        "test_macro_f1": 37.91,
+        "epochs_run": 6,
+        "train_duration_sec": 806.8,
+        "history": {
+            "train_loss": [
+                2.2709,
+                1.9801,
+                1.8307,
+                1.737,
+                1.6633,
+                1.6001
+            ],
+            "train_acc": [
+                18.84,
+                23.39,
+                29.89,
+                34.05,
+                36.99,
+                39.74
+            ],
+            "val_loss": [
+                1.8425,
+                1.7531,
+                1.6345,
+                1.6433,
+                1.5415,
+                1.4685
+            ],
+            "val_acc": [
+                30.62,
+                35.11,
+                39.2,
+                37.83,
+                42.53,
+                45.96
+            ],
+            "learning_rates": [
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006,
+                0.0006
+            ],
+            "epoch_times": [
+                133.4,
+                131.6,
+                137.52,
+                132.5,
+                135.08,
+                132.25
             ]
         }
     }

@@ -1,7 +1,7 @@
 """
 Model Training Pipeline and Early Stopping for Facial Expression Recognition.
 """
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Dict, Any, Optional, List, Callable
 from pathlib import Path
 import gc
 import json
@@ -87,11 +87,15 @@ class ModelTrainer:
         checkpoint_dir: Optional[Path] = None,
         lr: float = 1e-3,
         weight_decay: float = 1e-4,
+        augment_fn: Optional[Callable[[torch.Tensor], torch.Tensor]] = None,
+        grad_clip: Optional[float] = 2.0,
     ):
         self.device = device or (torch.device("cuda" if torch.cuda.is_available() else "cpu"))
         self.model = model.to(self.device)
         self.train_loader = train_loader
         self.val_loader = val_loader
+        self.augment_fn = augment_fn
+        self.grad_clip = grad_clip
 
         if criterion is not None:
             self.criterion = criterion
@@ -136,12 +140,15 @@ class ModelTrainer:
         for images, labels in self.train_loader:
             images = images.to(self.device)
             labels = labels.to(self.device)
+            if self.augment_fn is not None:
+                images = self.augment_fn(images)
 
             self.optimizer.zero_grad(set_to_none=True)
             outputs = self.model(images)
             loss = self.criterion(outputs, labels)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=1.0)
+            if self.grad_clip is not None:
+                torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip)
             self.optimizer.step()
 
             running_loss += loss.item() * images.size(0)
@@ -248,11 +255,12 @@ class ModelTrainer:
                 f"Val Loss: {val_loss:.4f} | Val Acc: {val_acc:.2f}% | "
                 f"LR: {current_lr:.6f} ({epoch_duration:.1f}s){best_tag}"
             )
-            gc.collect()
 
             if early_stopping.early_stop:
                 print(f"\n[!] Early stopping triggered at epoch {epoch}! Best epoch was {early_stopping.best_epoch}.")
                 break
+
+            gc.collect()
 
         total_time = time.time() - total_start
         print("=" * 78)

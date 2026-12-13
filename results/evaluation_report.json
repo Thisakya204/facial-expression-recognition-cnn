@@ -1,60 +1,60 @@
 {
-    "test_loss": 1.0653,
-    "test_accuracy": 59.5,
-    "macro_precision": 58.82,
-    "macro_recall": 53.93,
-    "macro_f1": 54.57,
-    "weighted_precision": 58.92,
-    "weighted_recall": 59.5,
-    "weighted_f1": 58.01,
+    "test_loss": 1.2231,
+    "test_accuracy": 52.61,
+    "macro_precision": 46.04,
+    "macro_recall": 47.57,
+    "macro_f1": 45.19,
+    "weighted_precision": 51.22,
+    "weighted_recall": 52.61,
+    "weighted_f1": 50.3,
     "per_class_metrics": [
         {
             "Emotion": "angry",
-            "Precision": 50.05,
-            "Recall": 49.69,
-            "F1-Score": 49.87,
+            "Precision": 39.15,
+            "Recall": 46.87,
+            "F1-Score": 42.66,
             "Support": 958
         },
         {
             "Emotion": "disgust",
-            "Precision": 64.91,
-            "Recall": 33.33,
-            "F1-Score": 44.05,
+            "Precision": 30.21,
+            "Recall": 26.13,
+            "F1-Score": 28.02,
             "Support": 111
         },
         {
             "Emotion": "fear",
-            "Precision": 50.98,
-            "Recall": 20.41,
-            "F1-Score": 29.15,
+            "Precision": 31.8,
+            "Recall": 8.79,
+            "F1-Score": 13.77,
             "Support": 1024
         },
         {
             "Emotion": "happy",
-            "Precision": 75.8,
-            "Recall": 85.96,
-            "F1-Score": 80.56,
+            "Precision": 80.01,
+            "Recall": 76.94,
+            "F1-Score": 78.45,
             "Support": 1774
         },
         {
             "Emotion": "neutral",
-            "Precision": 53.75,
-            "Recall": 58.72,
-            "F1-Score": 56.12,
+            "Precision": 43.69,
+            "Recall": 64.07,
+            "F1-Score": 51.96,
             "Support": 1233
         },
         {
             "Emotion": "sad",
-            "Precision": 43.88,
-            "Recall": 54.05,
-            "F1-Score": 48.44,
+            "Precision": 41.96,
+            "Recall": 33.04,
+            "F1-Score": 36.97,
             "Support": 1247
         },
         {
             "Emotion": "surprise",
-            "Precision": 72.37,
-            "Recall": 75.33,
-            "F1-Score": 73.82,
+            "Precision": 55.45,
+            "Recall": 77.14,
+            "F1-Score": 64.52,
             "Support": 831
         }
     ]
